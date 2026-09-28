@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"hospitai-system/internal/database"
+	"hospitai-system/internal/filetracking"
 	"hospitai-system/internal/patients"
 )
 
@@ -27,14 +28,22 @@ func main() {
 
 	fmt.Println("connected to PostgreSQL successfully")
 
+	// Patient layers.
 	patientRepository := patients.NewRepository(db)
 	patientService := patients.NewService(patientRepository)
 	patientHandler := patients.NewHandler(patientService)
 
+	// File tracking layers.
+	fileRepository := filetracking.NewRepository(db)
+	fileService := filetracking.NewService(fileRepository)
+	fileHandler := filetracking.NewHandler(fileService)
+
+	// Search patients.
 	http.HandleFunc("/patients/search", func(w http.ResponseWriter, r *http.Request) {
 		patientHandler.SearchPatients(w, r)
 	})
 
+	// Get or update one patient by ID.
 	http.HandleFunc("/patients/", func(w http.ResponseWriter, r *http.Request) {
 		idText := strings.TrimPrefix(r.URL.Path, "/patients/")
 
@@ -48,6 +57,7 @@ func main() {
 			patientHandler.GetPatientByID(w, r, id)
 			return
 		}
+
 		if r.Method == http.MethodPut {
 			patientHandler.UpdatePatient(w, r, id)
 			return
@@ -56,6 +66,7 @@ func main() {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
 
+	// Create and list patients.
 	http.HandleFunc("/patients", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			patientHandler.CreatePatient(w, r)
@@ -64,6 +75,41 @@ func main() {
 
 		if r.Method == http.MethodGet {
 			patientHandler.GetPatients(w, r)
+			return
+		}
+
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	})
+
+	// Create a file movement.
+	http.HandleFunc("/file-movements", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			fileHandler.CreateMovement(w, r)
+			return
+		}
+
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	})
+
+	// Receive a file movement.
+	http.HandleFunc("/file-movements/", func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/file-movements/")
+
+		if !strings.HasSuffix(path, "/receive") {
+			http.Error(w, "Invalid file movement path", http.StatusBadRequest)
+			return
+		}
+
+		idText := strings.TrimSuffix(path, "/receive")
+
+		id, err := strconv.Atoi(idText)
+		if err != nil {
+			http.Error(w, "Invalid movement ID", http.StatusBadRequest)
+			return
+		}
+
+		if r.Method == http.MethodPut {
+			fileHandler.ReceiveMovement(w, r, id)
 			return
 		}
 

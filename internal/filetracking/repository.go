@@ -82,3 +82,65 @@ func (r *Repository) ReceiveMovement(ctx context.Context, id int) (FileMovement,
 
 	return movement, nil
 }
+
+func (r *Repository) GetMovementsByPatientID(ctx context.Context, patientID int) ([]FileMovement, error) {
+	rows, err := r.db.Query(
+		ctx,
+		`SELECT id, patient_id, from_location, to_location,
+		        status, sent_at::text, received_at::text
+		 FROM file_movements
+		 WHERE patient_id = $1
+		 ORDER BY sent_at ASC`,
+		patientID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var movements []FileMovement
+
+	for rows.Next() {
+		var movement FileMovement
+
+		err := rows.Scan(
+			&movement.ID,
+			&movement.PatientID,
+			&movement.FromLocation,
+			&movement.ToLocation,
+			&movement.Status,
+			&movement.SentAt,
+			&movement.ReceivedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+
+		movements = append(movements, movement)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return movements, nil
+}
+func (r *Repository) GetCurrentLocation(ctx context.Context, patientID int) (string, error) {
+	var location string
+
+	err := r.db.QueryRow(
+		ctx,
+		`SELECT to_location
+		 FROM file_movements
+		 WHERE patient_id = $1
+		 ORDER BY sent_at DESC
+		 LIMIT 1`,
+		patientID,
+	).Scan(&location)
+
+	if err != nil {
+		return "", err
+	}
+
+	return location, nil
+}

@@ -28,22 +28,18 @@ func main() {
 
 	fmt.Println("connected to PostgreSQL successfully")
 
-	// Patient layers.
 	patientRepository := patients.NewRepository(db)
 	patientService := patients.NewService(patientRepository)
 	patientHandler := patients.NewHandler(patientService)
 
-	// File tracking layers.
 	fileRepository := filetracking.NewRepository(db)
 	fileService := filetracking.NewService(fileRepository)
 	fileHandler := filetracking.NewHandler(fileService)
 
-	// Search patients.
 	http.HandleFunc("/patients/search", func(w http.ResponseWriter, r *http.Request) {
 		patientHandler.SearchPatients(w, r)
 	})
 
-	// Get or update one patient by ID.
 	http.HandleFunc("/patients/", func(w http.ResponseWriter, r *http.Request) {
 		idText := strings.TrimPrefix(r.URL.Path, "/patients/")
 
@@ -66,7 +62,6 @@ func main() {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
 
-	// Create and list patients.
 	http.HandleFunc("/patients", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			patientHandler.CreatePatient(w, r)
@@ -81,7 +76,6 @@ func main() {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
 
-	// Create a file movement.
 	http.HandleFunc("/file-movements", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			fileHandler.CreateMovement(w, r)
@@ -91,7 +85,6 @@ func main() {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
 
-	// Receive a file movement.
 	http.HandleFunc("/file-movements/", func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/file-movements/")
 
@@ -114,6 +107,31 @@ func main() {
 		}
 
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	})
+
+	http.HandleFunc("/file-movements/patient/", func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/file-movements/patient/")
+
+		if strings.HasSuffix(path, "/location") {
+			idText := strings.TrimSuffix(path, "/location")
+
+			patientID, err := strconv.Atoi(idText)
+			if err != nil {
+				http.Error(w, "Invalid patient ID", http.StatusBadRequest)
+				return
+			}
+
+			fileHandler.GetCurrentLocation(w, r, patientID)
+			return
+		}
+
+		patientID, err := strconv.Atoi(path)
+		if err != nil {
+			http.Error(w, "Invalid patient ID", http.StatusBadRequest)
+			return
+		}
+
+		fileHandler.GetMovementsByPatientID(w, r, patientID)
 	})
 
 	fmt.Println("Server running on http://localhost:8080")

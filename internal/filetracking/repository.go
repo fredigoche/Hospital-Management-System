@@ -14,6 +14,8 @@ type FileMovement struct {
 	Status       string  `json:"status"`
 	SentAt       string  `json:"sent_at"`
 	ReceivedAt   *string `json:"received_at"`
+	SentBy       *string `json:"sent_by"`
+	ReceivedBy   *string `json:"received_by"`
 }
 
 type Repository struct {
@@ -30,13 +32,15 @@ func (r *Repository) CreateMovement(ctx context.Context, movement FileMovement) 
 	err := r.db.QueryRow(
 		ctx,
 		`INSERT INTO file_movements
-			(patient_id, from_location, to_location)
-		 VALUES ($1, $2, $3)
+			(patient_id, from_location, to_location, sent_by)
+		 VALUES ($1, $2, $3, $4)
 		 RETURNING id, patient_id, from_location, to_location,
-		           status, sent_at::text, received_at::text`,
+		           status, sent_at::text, received_at::text,
+		           sent_by, received_by`,
 		movement.PatientID,
 		movement.FromLocation,
 		movement.ToLocation,
+		movement.SentBy,
 	).Scan(
 		&movement.ID,
 		&movement.PatientID,
@@ -45,6 +49,8 @@ func (r *Repository) CreateMovement(ctx context.Context, movement FileMovement) 
 		&movement.Status,
 		&movement.SentAt,
 		&movement.ReceivedAt,
+		&movement.SentBy,
+		&movement.ReceivedBy,
 	)
 
 	if err != nil {
@@ -54,17 +60,20 @@ func (r *Repository) CreateMovement(ctx context.Context, movement FileMovement) 
 	return movement, nil
 }
 
-func (r *Repository) ReceiveMovement(ctx context.Context, id int) (FileMovement, error) {
+func (r *Repository) ReceiveMovement(ctx context.Context, id int, receivedBy string) (FileMovement, error) {
 	var movement FileMovement
 
 	err := r.db.QueryRow(
 		ctx,
 		`UPDATE file_movements
 		 SET status = 'received',
-		     received_at = CURRENT_TIMESTAMP
-		 WHERE id = $1
+		     received_at = CURRENT_TIMESTAMP,
+		     received_by = $1
+		 WHERE id = $2
 		 RETURNING id, patient_id, from_location, to_location,
-		           status, sent_at::text, received_at::text`,
+		           status, sent_at::text, received_at::text,
+		           sent_by, received_by`,
+		receivedBy,
 		id,
 	).Scan(
 		&movement.ID,
@@ -74,6 +83,8 @@ func (r *Repository) ReceiveMovement(ctx context.Context, id int) (FileMovement,
 		&movement.Status,
 		&movement.SentAt,
 		&movement.ReceivedAt,
+		&movement.SentBy,
+		&movement.ReceivedBy,
 	)
 
 	if err != nil {
@@ -87,7 +98,8 @@ func (r *Repository) GetMovementsByPatientID(ctx context.Context, patientID int)
 	rows, err := r.db.Query(
 		ctx,
 		`SELECT id, patient_id, from_location, to_location,
-		        status, sent_at::text, received_at::text
+		        status, sent_at::text, received_at::text,
+		        sent_by, received_by
 		 FROM file_movements
 		 WHERE patient_id = $1
 		 ORDER BY sent_at ASC`,
@@ -111,6 +123,8 @@ func (r *Repository) GetMovementsByPatientID(ctx context.Context, patientID int)
 			&movement.Status,
 			&movement.SentAt,
 			&movement.ReceivedAt,
+			&movement.SentBy,
+			&movement.ReceivedBy,
 		)
 		if err != nil {
 			return nil, err
@@ -125,12 +139,17 @@ func (r *Repository) GetMovementsByPatientID(ctx context.Context, patientID int)
 
 	return movements, nil
 }
+
 func (r *Repository) GetCurrentLocation(ctx context.Context, patientID int) (string, error) {
 	var location string
 
 	err := r.db.QueryRow(
 		ctx,
-		`SELECT to_location
+		`SELECT
+			CASE
+				WHEN status = 'in_transit' THEN from_location
+				WHEN status = 'received' THEN to_location
+			END
 		 FROM file_movements
 		 WHERE patient_id = $1
 		 ORDER BY sent_at DESC

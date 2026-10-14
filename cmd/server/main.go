@@ -11,6 +11,7 @@ import (
 	"hospitai-system/internal/database"
 	"hospitai-system/internal/filetracking"
 	"hospitai-system/internal/patients"
+	"hospitai-system/internal/staff"
 )
 
 func main() {
@@ -26,7 +27,7 @@ func main() {
 	}
 	defer db.Close()
 
-	fmt.Println("connected to PostgreSQL successfully")
+	fmt.Println("Connected to PostgreSQL successfully")
 
 	patientRepository := patients.NewRepository(db)
 	patientService := patients.NewService(patientRepository)
@@ -36,6 +37,10 @@ func main() {
 	fileService := filetracking.NewService(fileRepository)
 	fileHandler := filetracking.NewHandler(fileService)
 
+	staffRepository := staff.NewRepository(db)
+	staffService := staff.NewService(staffRepository)
+	staffHandler := staff.NewHandler(staffService)
+
 	http.HandleFunc("/patients/search", func(w http.ResponseWriter, r *http.Request) {
 		patientHandler.SearchPatients(w, r)
 	})
@@ -44,7 +49,7 @@ func main() {
 		idText := strings.TrimPrefix(r.URL.Path, "/patients/")
 
 		id, err := strconv.Atoi(idText)
-		if err != nil {
+		if err != nil || id <= 0 {
 			http.Error(w, "Invalid patient ID", http.StatusBadRequest)
 			return
 		}
@@ -85,6 +90,31 @@ func main() {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
 
+	http.HandleFunc("/file-movements/patient/", func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/file-movements/patient/")
+
+		if strings.HasSuffix(path, "/location") {
+			idText := strings.TrimSuffix(path, "/location")
+
+			patientID, err := strconv.Atoi(idText)
+			if err != nil || patientID <= 0 {
+				http.Error(w, "Invalid patient ID", http.StatusBadRequest)
+				return
+			}
+
+			fileHandler.GetCurrentLocation(w, r, patientID)
+			return
+		}
+
+		patientID, err := strconv.Atoi(path)
+		if err != nil || patientID <= 0 {
+			http.Error(w, "Invalid patient ID", http.StatusBadRequest)
+			return
+		}
+
+		fileHandler.GetMovementsByPatientID(w, r, patientID)
+	})
+
 	http.HandleFunc("/file-movements/", func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/file-movements/")
 
@@ -96,7 +126,7 @@ func main() {
 		idText := strings.TrimSuffix(path, "/receive")
 
 		id, err := strconv.Atoi(idText)
-		if err != nil {
+		if err != nil || id <= 0 {
 			http.Error(w, "Invalid movement ID", http.StatusBadRequest)
 			return
 		}
@@ -109,29 +139,19 @@ func main() {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 	})
 
-	http.HandleFunc("/file-movements/patient/", func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/file-movements/patient/")
-
-		if strings.HasSuffix(path, "/location") {
-			idText := strings.TrimSuffix(path, "/location")
-
-			patientID, err := strconv.Atoi(idText)
-			if err != nil {
-				http.Error(w, "Invalid patient ID", http.StatusBadRequest)
-				return
-			}
-
-			fileHandler.GetCurrentLocation(w, r, patientID)
-			return
+	http.HandleFunc("/staff", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			staffHandler.GetStaff(w, r)
+		case http.MethodPost:
+			staffHandler.CreateStaff(w, r)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
+	})
 
-		patientID, err := strconv.Atoi(path)
-		if err != nil {
-			http.Error(w, "Invalid patient ID", http.StatusBadRequest)
-			return
-		}
-
-		fileHandler.GetMovementsByPatientID(w, r, patientID)
+	http.HandleFunc("/staff/{id}", func(w http.ResponseWriter, r *http.Request) {
+		staffHandler.GetStaffByID(w, r)
 	})
 
 	fmt.Println("Server running on http://localhost:8080")

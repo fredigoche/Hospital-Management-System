@@ -143,15 +143,28 @@ func main() {
 		switch r.Method {
 		case http.MethodGet:
 			staffHandler.GetStaff(w, r)
+
 		case http.MethodPost:
 			staffHandler.CreateStaff(w, r)
+
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	})
 
+	http.HandleFunc("/staff/search", staffHandler.SearchStaff)
+
 	http.HandleFunc("/staff/{id}", func(w http.ResponseWriter, r *http.Request) {
-		staffHandler.GetStaffByID(w, r)
+		switch r.Method {
+		case http.MethodGet:
+			staffHandler.GetStaffByID(w, r)
+
+		case http.MethodPut:
+			staffHandler.UpdateStaff(w, r)
+
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
 	})
 
 	fmt.Println("Server running on http://localhost:8080")

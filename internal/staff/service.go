@@ -26,3 +26,7 @@ func (s *Service) GetStaffByID(ctx context.Context, id int) (Staff, error) {
 func (s *Service) SearchStaff(ctx context.Context, query string) ([]Staff, error) {
 	return s.repository.SearchStaff(ctx, query)
 }
+
+func (s *Service) UpdateStaff(ctx context.Context, id int, person Staff) (Staff, error) {
+	return s.repository.UpdateStaff(ctx, id, person)
+}

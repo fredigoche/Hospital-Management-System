@@ -2,9 +2,21 @@ package staff
 
 import (
 	"context"
+	"errors"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+var ErrDuplicateEmail = errors.New("a staff member with this email already exists")
+
+func isDuplicateEmailError(err error) bool {
+	var pgErr *pgconn.PgError
+
+	return errors.As(err, &pgErr) &&
+		pgErr.Code == "23505" &&
+		pgErr.ConstraintName == "staff_email_unique_lower"
+}
 
 type Staff struct {
 	ID          int    `json:"id"`
@@ -51,7 +63,13 @@ func (r *Repository) CreateStaff(ctx context.Context, person Staff) (Staff, erro
 	)
 
 	if err != nil {
+		if isDuplicateEmailError(err) {
+			return Staff{}, ErrDuplicateEmail
+
+		}
+
 		return Staff{}, err
+
 	}
 
 	return person, nil
@@ -158,6 +176,10 @@ func (r *Repository) UpdateStaff(ctx context.Context, id int, person Staff) (Sta
 	)
 
 	if err != nil {
+		if isDuplicateEmailError(err) {
+			return Staff{}, ErrDuplicateEmail
+		}
+
 		return Staff{}, err
 	}
 

@@ -2,11 +2,19 @@ package filetracking
 
 import "context"
 
-type Service struct {
-	repository *Repository
+type MovementRepository interface {
+	CreateMovement(ctx context.Context, movement FileMovement) (FileMovement, error)
+	ReceiveMovement(ctx context.Context, id int, receivedBy string) (FileMovement, error)
+	GetMovementsByPatientID(ctx context.Context, patientID int) ([]FileMovement, error)
+	GetCurrentLocation(ctx context.Context, patientID int) (string, error)
+	CancelMovement(ctx context.Context, id int, cancelledBy string, reason string) (FileMovement, error)
 }
 
-func NewService(repository *Repository) *Service {
+type Service struct {
+	repository MovementRepository
+}
+
+func NewService(repository MovementRepository) *Service {
 	return &Service{
 		repository: repository,
 	}
@@ -26,4 +34,8 @@ func (s *Service) GetMovementsByPatientID(ctx context.Context, patientID int) ([
 
 func (s *Service) GetCurrentLocation(ctx context.Context, patientID int) (string, error) {
 	return s.repository.GetCurrentLocation(ctx, patientID)
+}
+
+func (s *Service) CancelMovement(ctx context.Context, id int, cancelledBy string, reason string) (FileMovement, error) {
+	return s.repository.CancelMovement(ctx, id, cancelledBy, reason)
 }

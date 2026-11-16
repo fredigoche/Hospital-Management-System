@@ -54,76 +54,95 @@ func main() {
 			return
 		}
 
-		if r.Method == http.MethodGet {
+		switch r.Method {
+		case http.MethodGet:
 			patientHandler.GetPatientByID(w, r, id)
-			return
-		}
 
-		if r.Method == http.MethodPut {
+		case http.MethodPut:
 			patientHandler.UpdatePatient(w, r, id)
-			return
-		}
 
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
 	})
 
 	http.HandleFunc("/patients", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
+		switch r.Method {
+		case http.MethodPost:
 			patientHandler.CreatePatient(w, r)
-			return
-		}
 
-		if r.Method == http.MethodGet {
+		case http.MethodGet:
 			patientHandler.GetPatients(w, r)
-			return
-		}
 
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		default:
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		}
 	})
 
 	http.HandleFunc("/file-movements", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			fileHandler.CreateMovement(w, r)
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-	})
-
-	http.HandleFunc("/file-movements/patient/", func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/file-movements/patient/")
-
-		if strings.HasSuffix(path, "/location") {
-			idText := strings.TrimSuffix(path, "/location")
-
-			patientID, err := strconv.Atoi(idText)
-			if err != nil || patientID <= 0 {
-				http.Error(w, "Invalid patient ID", http.StatusBadRequest)
-				return
-			}
-
-			fileHandler.GetCurrentLocation(w, r, patientID)
-			return
-		}
-
-		patientID, err := strconv.Atoi(path)
-		if err != nil || patientID <= 0 {
-			http.Error(w, "Invalid patient ID", http.StatusBadRequest)
-			return
-		}
-
-		fileHandler.GetMovementsByPatientID(w, r, patientID)
+		fileHandler.CreateMovement(w, r)
 	})
 
 	http.HandleFunc("/file-movements/", func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/file-movements/")
 
-		if !strings.HasSuffix(path, "/receive") {
+		var action string
+
+		if strings.HasSuffix(path, "/receive") {
+			action = "receive"
+		} else if strings.HasSuffix(path, "/cancel") {
+			action = "cancel"
+		} else if strings.HasSuffix(path, "/location") {
+			patientPath := strings.TrimSuffix(path, "/location")
+			patientIDText := strings.TrimPrefix(patientPath, "patient/")
+
+			if patientPath == path || !strings.HasPrefix(patientPath, "patient/") {
+				http.Error(w, "Invalid patient location path", http.StatusBadRequest)
+				return
+			}
+
+			patientID, err := strconv.Atoi(patientIDText)
+			if err != nil || patientID <= 0 {
+				http.Error(w, "Invalid patient ID", http.StatusBadRequest)
+				return
+			}
+
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+
+			fileHandler.GetCurrentLocation(w, r, patientID)
+			return
+
+		} else if strings.HasPrefix(path, "patient/") {
+			patientIDText := strings.TrimPrefix(path, "patient/")
+
+			patientID, err := strconv.Atoi(patientIDText)
+			if err != nil || patientID <= 0 {
+				http.Error(w, "Invalid patient ID", http.StatusBadRequest)
+				return
+			}
+
+			if r.Method != http.MethodGet {
+				http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+				return
+			}
+
+			fileHandler.GetMovementsByPatientID(w, r, patientID)
+			return
+
+		} else {
 			http.Error(w, "Invalid file movement path", http.StatusBadRequest)
 			return
 		}
 
-		idText := strings.TrimSuffix(path, "/receive")
+		idText := strings.TrimSuffix(path, "/"+action)
 
 		id, err := strconv.Atoi(idText)
 		if err != nil || id <= 0 {
@@ -131,12 +150,18 @@ func main() {
 			return
 		}
 
-		if r.Method == http.MethodPut {
-			fileHandler.ReceiveMovement(w, r, id)
+		if r.Method != http.MethodPut {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
 
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		switch action {
+		case "receive":
+			fileHandler.ReceiveMovement(w, r, id)
+
+		case "cancel":
+			fileHandler.CancelMovement(w, r, id)
+		}
 	})
 
 	http.HandleFunc("/staff", func(w http.ResponseWriter, r *http.Request) {
